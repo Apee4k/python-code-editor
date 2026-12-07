@@ -66,6 +66,18 @@ function CodeEditorPage({ setIsAuthenticated }) {
     setEvents([]);
     lastKeyTimeRef.current = Date.now();
     keyDownTimeRef.current = {};
+
+    // --- ОТСЛЕЖИВАНИЕ ФОКУСА ОКНА ---
+    const handleBlur = () => logEvent('window_blur');
+    const handleFocus = () => logEvent('window_focus');
+
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, [taskId]);
 
   const loadHistory = async () => {
@@ -86,7 +98,7 @@ function CodeEditorPage({ setIsAuthenticated }) {
     setEvents(prev => [...prev, {
       timestamp: now - startTimeRef.current,
       type: type,
-      // Для keyup мы не считаем delay, чтобы не искажать статистику пауз
+      // Для keyup и системных событий (blur/focus/copy) не считаем delay
       delay: (type === 'keydown' || type === 'paste') ? delay : 0,
       ...details
     }]);
@@ -205,7 +217,11 @@ function CodeEditorPage({ setIsAuthenticated }) {
                   logEvent('paste', { length: pastedText.length });
                 });
 
-                // 2. Перехват нажатия клавиши (KeyDown)
+                // 2. Перехват копирования и вырезания
+                editor.onDidCopy(() => logEvent('copy'));
+                editor.onDidCut(() => logEvent('cut'));
+
+                // 3. Перехват нажатия клавиши (KeyDown)
                 editor.onKeyDown((e) => {
                   const key = e.browserEvent.key;
                   keyDownTimeRef.current[key] = Date.now();
@@ -217,7 +233,7 @@ function CodeEditorPage({ setIsAuthenticated }) {
                   }
                 });
 
-                // 3. Перехват отпускания клавиши (KeyUp) - Keystroke Dynamics
+                // 4. Перехват отпускания клавиши (KeyUp) - Keystroke Dynamics
                 editor.onKeyUp((e) => {
                   const key = e.browserEvent.key;
                   const downTime = keyDownTimeRef.current[key];
