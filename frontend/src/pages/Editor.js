@@ -217,15 +217,10 @@ function CodeEditorPage({ setIsAuthenticated }) {
                   logEvent('paste', { length: pastedText.length });
                 });
 
-                // 2. Перехват копирования и вырезания
-                editor.onDidCopy(() => logEvent('copy'));
-                editor.onDidCut(() => logEvent('cut'));
-
-                // 3. Перехват нажатия клавиши (KeyDown)
+                // 2. Перехват нажатия клавиши (KeyDown)
                 editor.onKeyDown((e) => {
                   const key = e.browserEvent.key;
                   keyDownTimeRef.current[key] = Date.now();
-
                   if (key === 'Backspace' || key === 'Delete') {
                     logEvent('delete', { key: key });
                   } else if (key.length === 1 || key === 'Enter' || key === 'Tab') {
@@ -233,19 +228,28 @@ function CodeEditorPage({ setIsAuthenticated }) {
                   }
                 });
 
-                // 4. Перехват отпускания клавиши (KeyUp) - Keystroke Dynamics
+                // 3. Перехват отпускания клавиши (KeyUp) - Keystroke Dynamics
                 editor.onKeyUp((e) => {
                   const key = e.browserEvent.key;
                   const downTime = keyDownTimeRef.current[key];
-                  
                   if (downTime) {
-                    const dwellTime = Date.now() - downTime; // Время удержания клавиши в мс
-                    logEvent('keyup', { 
-                      key: key, 
-                      dwell_time: dwellTime 
-                    });
+                    const dwellTime = Date.now() - downTime;
+                    logEvent('keyup', { key: key, dwell_time: dwellTime });
                     delete keyDownTimeRef.current[key];
                   }
+                });
+
+                // 4. Перехват копирования и вырезания (через глобальные события)
+                const handleCopy = () => logEvent('copy');
+                const handleCut = () => logEvent('cut');
+
+                window.addEventListener('copy', handleCopy);
+                window.addEventListener('cut', handleCut);
+
+                // Очистка при размонтировании
+                editor.onDidDispose(() => {
+                  window.removeEventListener('copy', handleCopy);
+                  window.removeEventListener('cut', handleCut);
                 });
               }}
               options={{
