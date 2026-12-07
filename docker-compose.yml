@@ -1,0 +1,72 @@
+services:
+  db:
+    image: postgres:15
+    container_name: code_editor_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: code_editor
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    container_name: code_editor_backend
+    ports:
+      - "5000:5000"
+    environment:
+      - DATABASE_URL=postgresql+psycopg://postgres:admin@db:5432/code_editor
+      - SECRET_KEY=your-super-secret-key-change-in-production-12345
+      - JWT_SECRET_KEY=your-jwt-secret-key-change-67890
+      - SANDBOX_URL=http://sandbox:8000/run
+    depends_on:
+      db:
+        condition: service_healthy
+      sandbox:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    container_name: code_editor_frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: code_editor_tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - frontend
+
+  sandbox:
+    build: ./sandbox
+    container_name: code_editor_sandbox
+    expose:
+      - "8000" # Мы не пробрасываем порт наружу, доступ только внутри Docker-сети
+    read_only: true # Корневая файловая система только для чтения (безопасность)
+    tmpfs:
+      - /tmp:noexec,nosuid,size=100M # Изолированная память для временных файлов
+    cap_drop:
+      - ALL # Отбираем все привилегии Linux
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
